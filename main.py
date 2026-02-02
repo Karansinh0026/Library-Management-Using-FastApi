@@ -7,6 +7,21 @@ from sqlalchemy.orm import Session
 from datetime import date
 app=FastAPI()
 
+from fastapi.middleware.cors import CORSMiddleware
+
+origins = [
+    "http://localhost:5173",
+    "http://localhost:3000",
+]
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=origins,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
 Base.metadata.create_all(bind = engine)
 
 
@@ -108,9 +123,18 @@ def signup(user : User_py,db : Session= Depends(get_db)):
 def login(credentials:Login_Requst,db : Session = Depends(get_db)):
     exist = db.query(User).filter(User.username == credentials.username,User.password == credentials.password).first()
     if(exist):
-        return JSONResponse(status_code=201,content="Login Success")
+        return JSONResponse(status_code=200, content={
+            "message": "Login Success",
+            "user": {
+                "username": exist.username,
+                "first_name": exist.first_name,
+                "last_name": exist.last_name,
+                "role": exist.role.value,
+                "id": exist.id
+            }
+        })
     else:
-        return {"Username or Password is incorrect"}
+        return JSONResponse(status_code=401, content={"detail": "Username or Password is incorrect"})
 
 @app.post("/api/borrow_book")
 def borrow_book(borrow:Borrow, db : Session = Depends(get_db)):
@@ -128,6 +152,8 @@ def return_book(id : int,db:Session = Depends(get_db)):
     borrow_row=db.query(Borrowed).filter(Borrowed.id == id).first()
     today=date.today()
     borrow_row.return_Date=today
+    book = db.query(Books).filter(Books.id == borrow_row.book_id).first()
+    book.quantity +=1
     db.commit()
     return "book returned Sucessfully"
 
